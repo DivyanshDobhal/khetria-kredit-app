@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">क्षेत्र क्रेडिट</string>
+    <string name="tagline">उधार देने का नया और सरल तरीका</string>
+    <string name="tagline_sub">भारतीय रुपयों में सुरक्षित पीयर-टू-पीयर सामुदायिक ऋण</string>
+    <string name="nav_marketplace">मार्केटप्लेस</string>
+    <string name="nav_dashboard">डैशबोर्ड</string>
+    <string name="nav_wallet">वॉलेट</string>
+    <string name="nav_chatbot">क्षेत्र AI</string>
+    <string name="nav_investments">निवेश</string>
+    <string name="login">लॉग इन करें</string>
+    <string name="register">रजिस्टर करें</string>
+    <string name="borrower">उधारकर्ता (Borrower)</string>
+    <string name="lender">ऋणदाता (Lender)</string>
+    <string name="create_loan">नया लोन अनुरोध बनाएं</string>
+    <string name="fund_loan">लोन फंड करें</string>
+    <string name="trust_score">ट्रस्ट स्कोर</string>
+    <string name="credit_score">क्रेडिट स्कोर</string>
+</resources>

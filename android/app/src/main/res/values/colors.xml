@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary_yellow">#FFB800</color>
+    <color name="primary_yellow_dark">#E5A500</color>
+    <color name="secondary_orange">#D95F02</color>
+    <color name="trust_high">#2E7D32</color>
+    <color name="trust_medium">#FB8C00</color>
+    <color name="trust_low">#E53935</color>
+    <color name="dark_background">#121417</color>
+    <color name="dark_surface">#1E2228</color>
+</resources>

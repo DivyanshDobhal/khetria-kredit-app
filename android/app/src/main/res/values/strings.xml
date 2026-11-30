@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Kshetra Kredit</string>
+    <string name="tagline">Slice the way you lend</string>
+    <string name="tagline_sub">Peer-to-Peer Community Lending in Indian Rupees</string>
+    <string name="nav_marketplace">Marketplace</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_wallet">Wallet</string>
+    <string name="nav_chatbot">Kshetra AI</string>
+    <string name="nav_investments">Investments</string>
+    <string name="login">Login</string>
+    <string name="register">Register</string>
+    <string name="borrower">Borrower</string>
+    <string name="lender">Lender</string>
+    <string name="create_loan">Create Loan Request</string>
+    <string name="fund_loan">Fund Loan</string>
+    <string name="trust_score">Trust Score</string>
+    <string name="credit_score">Credit Score</string>
+</resources>

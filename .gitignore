@@ -1,0 +1,22 @@
+# Node & Backend
+backend/node_modules/
+backend/dist/
+backend/.env
+backend/*.log
+
+# Android & Gradle
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+android/.idea/
+android/*.iml
+android/*/*.iml
+android/.cxx/
+android/captures/
+*.apk
+*.aab
+
+# OS files
+.DS_Store
+Thumbs.db

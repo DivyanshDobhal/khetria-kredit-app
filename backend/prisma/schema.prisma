@@ -1,0 +1,153 @@
+// Prisma schema for Kshetra Kredit Native Android Backend (PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  BORROWER
+  LENDER
+}
+
+enum LoanStatus {
+  PENDING
+  FUNDING
+  FUNDED
+  REPAID
+}
+
+enum RepaymentStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+model User {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  password      String
+  name          String
+  phone         String?
+  role          Role          @default(BORROWER)
+  creditScore   Int           @default(650)
+  trustScore    Int           @default(70)
+  walletBalance Float         @default(10000.0)
+  isActive      Boolean       @default(true)
+  emailVerified Boolean       @default(false)
+  lastLogin     DateTime?
+  loginCount    Int           @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // Relationships
+  loanRequests        LoanRequest[]        @relation("BorrowerLoans")
+  fundings            Funding[]            @relation("LenderFundings")
+  walletTransactions  WalletTransaction[]  @relation("UserWalletTransactions")
+  loginHistory        LoginHistory[]       @relation("UserLoginHistory")
+  notifications       Notification[]       @relation("UserNotifications")
+
+  @@map("users")
+}
+
+model LoanRequest {
+  id            String      @id @default(uuid())
+  amount        Float
+  purpose       String
+  repaymentTerm Int         // In months
+  interestRate  Float       @default(8.0) // Annual interest rate percentage
+  category      String      @default("Personal") // Agriculture, Small Business, Education, Healthcare, Personal
+  collateral    String?     @default("None")
+  status        LoanStatus  @default(PENDING)
+  amountFunded  Float       @default(0.0)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // Relationships
+  borrowerId    String
+  borrower      User        @relation("BorrowerLoans", fields: [borrowerId], references: [id], onDelete: Cascade)
+  fundings      Funding[]
+  repayments    Repayment[]
+
+  @@map("loan_requests")
+}
+
+model Funding {
+  id            String      @id @default(uuid())
+  amount        Float
+  createdAt     DateTime    @default(now())
+
+  // Relationships
+  lenderId      String
+  lender        User        @relation("LenderFundings", fields: [lenderId], references: [id], onDelete: Cascade)
+  loanRequestId String
+  loanRequest   LoanRequest @relation(fields: [loanRequestId], references: [id], onDelete: Cascade)
+
+  @@map("fundings")
+}
+
+model Repayment {
+  id            String          @id @default(uuid())
+  amount        Float
+  dueDate       DateTime
+  paidDate      DateTime?
+  status        RepaymentStatus @default(PENDING)
+  installmentNo Int             @default(1)
+  createdAt     DateTime        @default(now())
+
+  // Relationships
+  loanRequestId String
+  loanRequest   LoanRequest     @relation(fields: [loanRequestId], references: [id], onDelete: Cascade)
+
+  @@map("repayments")
+}
+
+model WalletTransaction {
+  id          String   @id @default(uuid())
+  userId      String
+  type        String   // "credit" or "debit"
+  amount      Float
+  description String
+  upiApp      String?  // PhonePe, Google Pay, Paytm, etc.
+  upiId       String?
+  status      String   @default("completed")
+  createdAt   DateTime @default(now())
+
+  user        User     @relation("UserWalletTransactions", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("wallet_transactions")
+}
+
+model LoginHistory {
+  id            String   @id @default(uuid())
+  userId        String?
+  email         String
+  success       Boolean
+  ipAddress     String?
+  userAgent     String?
+  failureReason String?
+  createdAt     DateTime @default(now())
+
+  user          User?    @relation("UserLoginHistory", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([email])
+  @@map("login_history")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation("UserNotifications", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
