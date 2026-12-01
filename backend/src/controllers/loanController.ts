@@ -251,14 +251,31 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
 
       const updatedLoan = await tx.loanRequest.findUnique({ where: { id: loan.id } });
 
-      await tx.walletTransaction.create({
-        data: {
+      const walletTransactionsData: Array<{
+        userId: string;
+        type: string;
+        amount: number;
+        description: string;
+      }> = [
+        {
           userId: lenderId,
           type: 'debit',
           amount: fundAmount,
           description: `Funded Loan #${loan.id.substring(0, 8)} (${loan.purpose})`
         }
-      });
+      ];
+
+      const notificationsData: Array<{
+        userId: string;
+        title: string;
+        message: string;
+      }> = [
+        {
+          userId: lenderId,
+          title: 'Investment Successful 🎉',
+          message: `You invested ₹${fundAmount} in Loan #${loan.id.substring(0, 8)} at ${loan.interestRate}% p.a.`
+        }
+      ];
 
       const funding = await tx.funding.create({
         data: {
@@ -274,50 +291,44 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
           data: { walletBalance: { increment: loan.amount } }
         });
 
-        await tx.walletTransaction.create({
-          data: {
-            userId: loan.borrowerId,
-            type: 'credit',
-            amount: loan.amount,
-            description: `Loan fully funded: ₹${loan.amount}`
-          }
+        walletTransactionsData.push({
+          userId: loan.borrowerId,
+          type: 'credit',
+          amount: loan.amount,
+          description: `Loan fully funded: ₹${loan.amount}`
         });
 
         const totalAmountWithInterest = loan.amount * (1 + (loan.interestRate / 100) * (loan.repaymentTerm / 12));
         const monthlyInstallment = Math.round((totalAmountWithInterest / loan.repaymentTerm) * 100) / 100;
 
         const now = new Date();
-        for (let i = 1; i <= loan.repaymentTerm; i++) {
-          const dueDate = new Date(now.getFullYear(), now.getMonth() + i, 15);
-          await tx.repayment.create({
-            data: {
-              amount: monthlyInstallment,
-              dueDate,
-              status: RepaymentStatus.PENDING,
-              installmentNo: i,
-              loanRequestId: loan.id
-            }
-          });
-        }
+        const repaymentsData = Array.from({ length: loan.repaymentTerm }, (_, idx) => {
+          const i = idx + 1;
+          return {
+            amount: monthlyInstallment,
+            dueDate: new Date(now.getFullYear(), now.getMonth() + i, 15),
+            status: RepaymentStatus.PENDING,
+            installmentNo: i,
+            loanRequestId: loan.id
+          };
+        });
 
-        await tx.notification.create({
-          data: {
-            userId: loan.borrowerId,
-            title: 'Your Loan is Fully Funded! 🚀',
-            message: `Congratulations! Your loan of ₹${loan.amount} is fully funded and credited to your wallet.`
-          }
+        await tx.repayment.createMany({ data: repaymentsData });
+
+        notificationsData.push({
+          userId: loan.borrowerId,
+          title: 'Your Loan is Fully Funded! 🚀',
+          message: `Congratulations! Your loan of ₹${loan.amount} is fully funded and credited to your wallet.`
         });
       }
 
-      await tx.notification.create({
-        data: {
-          userId: lenderId,
-          title: 'Investment Successful 🎉',
-          message: `You invested ₹${fundAmount} in Loan #${loan.id.substring(0, 8)} at ${loan.interestRate}% p.a.`
-        }
-      });
+      await tx.walletTransaction.createMany({ data: walletTransactionsData });
+      await tx.notification.createMany({ data: notificationsData });
 
       return { funding, updatedLoan, isFullyFunded };
+    }, {
+      maxWait: 10000,
+      timeout: 20000
     });
 
     res.json({
@@ -402,14 +413,25 @@ export const repayLoanInstallment = async (req: AuthRequest, res: Response): Pro
         throw new HttpError(400, 'Insufficient wallet balance to pay repayment');
       }
 
-      await tx.walletTransaction.create({
-        data: {
+      const walletTransactionsData: Array<{
+        userId: string;
+        type: string;
+        amount: number;
+        description: string;
+      }> = [
+        {
           userId: borrowerId,
           type: 'debit',
           amount: repayment.amount,
           description: `Repaid installment #${repayment.installmentNo} for Loan #${repayment.loanRequestId.substring(0, 8)}`
         }
-      });
+      ];
+
+      const notificationsData: Array<{
+        userId: string;
+        title: string;
+        message: string;
+      }> = [];
 
       const loanAmount = repayment.loanRequest.amount;
       if (loanAmount > 0 && repayment.loanRequest.fundings.length > 0) {
@@ -425,20 +447,16 @@ export const repayLoanInstallment = async (req: AuthRequest, res: Response): Pro
               where: { id: lenderId },
               data: { walletBalance: { increment: share } }
             });
-            await tx.walletTransaction.create({
-              data: {
-                userId: lenderId,
-                type: 'credit',
-                amount: share,
-                description: `Repayment share from Loan #${repayment.loanRequestId.substring(0, 8)} (EMI #${repayment.installmentNo})`
-              }
+            walletTransactionsData.push({
+              userId: lenderId,
+              type: 'credit',
+              amount: share,
+              description: `Repayment share from Loan #${repayment.loanRequestId.substring(0, 8)} (EMI #${repayment.installmentNo})`
             });
-            await tx.notification.create({
-              data: {
-                userId: lenderId,
-                title: 'Repayment Received 💰',
-                message: `Installment #${repayment.installmentNo} share of ₹${share} credited to your wallet.`
-              }
+            notificationsData.push({
+              userId: lenderId,
+              title: 'Repayment Received 💰',
+              message: `Installment #${repayment.installmentNo} share of ₹${share} credited to your wallet.`
             });
           }
         }
@@ -457,14 +475,20 @@ export const repayLoanInstallment = async (req: AuthRequest, res: Response): Pro
           data: { status: LoanStatus.REPAID }
         });
 
-        await tx.notification.create({
-          data: {
-            userId: borrowerId,
-            title: 'Loan Completed! 🏆',
-            message: `Congratulations! You have fully repaid your loan #${repayment.loanRequestId.substring(0, 8)}.`
-          }
+        notificationsData.push({
+          userId: borrowerId,
+          title: 'Loan Completed! 🏆',
+          message: `Congratulations! You have fully repaid your loan #${repayment.loanRequestId.substring(0, 8)}.`
         });
       }
+
+      await tx.walletTransaction.createMany({ data: walletTransactionsData });
+      if (notificationsData.length > 0) {
+        await tx.notification.createMany({ data: notificationsData });
+      }
+    }, {
+      maxWait: 10000,
+      timeout: 20000
     });
 
     res.json({ message: 'Repayment installment processed successfully' });

@@ -71,6 +71,9 @@ export const topupWalletUPI = async (req: AuthRequest, res: Response): Promise<v
       });
 
       return { newBalance: updatedUser.walletBalance, transaction: txRecord };
+    }, {
+      maxWait: 10000,
+      timeout: 20000
     });
 
     res.json({
@@ -138,6 +141,9 @@ export const withdrawWalletUPI = async (req: AuthRequest, res: Response): Promis
       });
 
       return { newBalance: updatedUser?.walletBalance ?? 0, transaction: txRecord };
+    }, {
+      maxWait: 10000,
+      timeout: 20000
     });
 
     if (!result) {

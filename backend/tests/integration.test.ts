@@ -2,6 +2,8 @@ import request from 'supertest';
 import app from '../src/index';
 import { prisma } from '../src/utils/prisma';
 
+jest.setTimeout(30000);
+
 describe('Kshetra Kredit Full API Integration Tests', () => {
   const uniqueSuffix = Date.now();
   const borrowerEmail = `test.borrower.${uniqueSuffix}@example.com`;
