@@ -10,34 +10,34 @@ Official Repository: [https://github.com/DivyanshDobhal/Khetria-kredit-app](http
 
 ```
 Khetria-kredit-app/
-├── android/             # Native Jetpack Compose Android Application
+├── android/             # Native Jetpack Compose Android Application (Hilt + Room + Retrofit)
 │   ├── app/
 │   │   ├── build.gradle.kts
 │   │   └── src/main/java/com/kshetrakredit/app/
-│   │       ├── data/         # Models & Retrofit API service
+│   │       ├── data/
+│   │       │   ├── local/       # Room DB, DAOs & Keystore-encrypted SessionManager
+│   │       │   ├── model/       # API DTOs, domain models & RepoResult
+│   │       │   ├── remote/      # ApiClient, KshetraApiService, AuthInterceptor, NetworkErrorMapper
+│   │       │   └── repository/  # Auth, Loan, Dashboard, Wallet, Notification, Chatbot repos
+│   │       ├── di/              # Hilt NetworkModule & DatabaseModule
 │   │       ├── ui/
-│   │       │   ├── components/  # Badges, LoanCard, TTS & UPI sheets
-│   │       │   ├── screens/     # Marketplace, Dashboards, Wallet, AI
+│   │       │   ├── components/  # Badges, LoanCard, LoanDetailDialog, NotificationsSheet, TTS & UPI
+│   │       │   ├── screens/     # Auth, Marketplace, Dashboards, Wallet, Chatbot
 │   │       │   ├── theme/       # Yellow Brick Theme & Colors
-│   │       │   └── viewmodel/   # MVVM MainViewModel & StateFlow
+│   │       │   └── viewmodel/   # @HiltViewModel MainViewModel & StateFlow
+│   │       ├── KshetraApplication.kt
 │   │       └── MainActivity.kt
 │   ├── gradle/
 │   ├── build.gradle.kts
 │   └── settings.gradle.kts
 ├── backend/             # Node.js + Express + TypeScript REST API
-│   ├── src/             # Express routes, controllers, and middlewares
+│   ├── src/             # Routes, controllers, auth & rate-limit middlewares
 │   ├── prisma/          # PostgreSQL schema and seed scripts
-│   ├── tests/           # Jest API integration tests
+│   ├── tests/           # Jest + Supertest API & PostgreSQL integration tests
 │   ├── package.json
 │   └── .env.example
 ├── assets/              # Reusable logos, icons, and imagery
-│   ├── images/
-│   └── icons/
-├── documentation/       # Comprehensive Architecture & API Documentation
-│   ├── architecture.md
-│   ├── database-schema.md
-│   ├── api-documentation.md
-│   └── feature-mapping.md
+├── documentation/       # Architecture, Database Schema, Feature Mapping & API Docs
 ├── README.md
 └── .gitignore
 ```
@@ -46,16 +46,15 @@ Khetria-kredit-app/
 
 ## ✨ Features
 
-- **100% Native Jetpack Compose**: Built purely with modern Android components, Material 3, and Kotlin Coroutines (zero WebViews).
-- **Yellow Brick Design Identity**: Preserves the original fintech aesthetic with `#FFB800` gold accents, dark/light themes, and responsive layouts.
+- **100% Native Jetpack Compose**: Material 3, Hilt DI, Room offline cache, and Kotlin Coroutines (zero WebViews).
+- **Real Backend Authentication & Security**: Borrower & Lender registration/login, Android Keystore AES-256-GCM encrypted JWT storage, HTTP 401 session handling, and role switching.
+- **Yellow Brick Design Identity**: Preserves the `#FFB800` gold accents, dark/light themes, and responsive layouts.
 - **Independent PostgreSQL Database**: Completely isolated from the legacy MongoDB database (`kshetra_kredit_android`).
-- **Loan Marketplace & Filters**: Real-time browsing, category filters (Agriculture, Small Business, Education, Healthcare, Personal), and interest rate sliders.
-- **Credit & Trust Scoring**: Live visual badges for CIBIL scores (300 - 850) and community Trust Scores (0 - 100).
-- **Kshetra Wallet & UPI**: Native UPI modal supporting PhonePe, Google Pay, Paytm, and Amazon Pay for deposits, repayments, and withdrawals.
-- **Bilingual English & Hindi**: Instant switching between Hindi and English across all UI elements and responses.
-- **Voice Text-to-Speech (TTS)**: Android native `TextToSpeech` engine reads loan purposes and AI answers aloud in English or Hindi.
-- **WhatsApp Direct Connect**: Instant Android Intent to initiate borrower/lender WhatsApp discussions.
-- **Kshetra AI Chatbot**: Interactive financial guidance assistant with quick suggestion chips.
+- **Loan Marketplace & Filters**: Real-time search, category chips, interest rate, loan amount, and repayment duration filters, plus full loan detail modal.
+- **Transactional Loan Funding & Repayments**: Atomic Prisma `$transaction` operations for fractional/full funding, EMI schedule generation, and proportional lender repayments.
+- **Kshetra Wallet & UPI**: Server-confirmed wallet balance, transaction ledger, and UPI modal (PhonePe, Google Pay, Paytm, Amazon Pay).
+- **Notifications Center**: User-scoped notifications with unread count badge and mark-as-read support.
+- **Bilingual English & Hindi + TTS**: Persisted language preference with native `TextToSpeech` readout and bilingual `/api/chatbot`.
 
 ---
 
@@ -66,21 +65,35 @@ Khetria-kredit-app/
 ```bash
 cd backend
 npm install
-npx prisma db push
-npm run prisma:seed
+npx prisma generate
+npx prisma db push      # only if initializing a fresh database
 npm run build
-npm start
+npm start               # or: npm run dev
 ```
-The backend starts on `http://localhost:5001`.
+The backend starts on `http://localhost:5001` (`GET /api/health`).
 
-### 2. Android APK Build
+To run backend tests:
+```bash
+cd backend
+npm test
+```
 
+### 2. Android Build & Tests
+
+For Emulator (`http://10.0.2.2:5001/`):
 ```bash
 cd android
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+./gradlew testDebugUnitTest
 ./gradlew assembleDebug
 ```
-The installable APK will be generated at:
+
+For a physical device on the same Wi-Fi, pass your Mac's LAN IP:
+```bash
+./gradlew assembleDebug -PAPI_BASE_URL="http://YOUR_MAC_LAN_IP:5001/"
+```
+
+The installable APK is generated at:
 `android/app/build/outputs/apk/debug/app-debug.apk`
 
 ---

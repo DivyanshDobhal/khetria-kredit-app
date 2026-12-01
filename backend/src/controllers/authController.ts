@@ -236,3 +236,7 @@ export const switchRole = async (req: AuthRequest, res: Response): Promise<void>
     res.status(500).json({ message: 'Internal server error', error: error.message });
   }
 };
+
+export const logout = async (_req: AuthRequest, res: Response): Promise<void> => {
+  res.json({ message: 'Logged out successfully' });
+};

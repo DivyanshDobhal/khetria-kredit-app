@@ -28,12 +28,19 @@ export const getMyLoans = async (req: AuthRequest, res: Response): Promise<void>
 
     const totalBorrowed = loans.reduce((acc, l) => acc + l.amount, 0);
     const totalFunded = loans.reduce((acc, l) => acc + l.amountFunded, 0);
+    const outstandingBalance = loans.reduce((acc, l) => {
+      const unpaid = l.repayments
+        .filter(r => r.status !== RepaymentStatus.PAID)
+        .reduce((sum, r) => sum + r.amount, 0);
+      return acc + unpaid;
+    }, 0);
 
     res.json({
       loans,
       summary: {
         totalBorrowed,
         totalFunded,
+        outstandingBalance: Math.round(outstandingBalance * 100) / 100,
         activeCount: activeLoans.length,
         completedCount: completedLoans.length,
         pendingCount: pendingLoans.length

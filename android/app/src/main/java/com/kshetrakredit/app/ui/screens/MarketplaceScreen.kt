@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.kshetrakredit.app.data.model.LoanRequest
 import com.kshetrakredit.app.ui.components.FundLoanDialog
 import com.kshetrakredit.app.ui.components.LoanCard
+import com.kshetrakredit.app.ui.components.LoanDetailDialog
 import com.kshetrakredit.app.ui.theme.PrimaryYellow
 import com.kshetrakredit.app.ui.viewmodel.MainViewModel
 
@@ -35,7 +37,12 @@ fun MarketplaceScreen(
     val currentUser by viewModel.currentUser.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val maxInterest by viewModel.maxInterestFilter.collectAsState()
+    val maxAmount by viewModel.maxAmountFilter.collectAsState()
+    val maxTerm by viewModel.maxTermFilter.collectAsState()
     val walletBalance by viewModel.walletBalance.collectAsState()
+    val selectedLoanDetail by viewModel.selectedLoanDetail.collectAsState()
+    val screenError by viewModel.screenError.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedLoanToFund by remember { mutableStateOf<LoanRequest?>(null) }
@@ -65,7 +72,6 @@ fun MarketplaceScreen(
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Search Bar & Filter Button
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -82,10 +88,10 @@ fun MarketplaceScreen(
                     shape = RoundedCornerShape(12.dp),
                     singleLine = true
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 IconButton(
                     onClick = { showFilterSheet = !showFilterSheet },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.FilterList,
@@ -93,9 +99,18 @@ fun MarketplaceScreen(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
+                IconButton(
+                    onClick = { viewModel.refreshData() },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
-            // Category Chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -117,7 +132,6 @@ fun MarketplaceScreen(
                 }
             }
 
-            // Interest Rate Filter Slider
             if (showFilterSheet) {
                 Card(
                     modifier = Modifier
@@ -131,8 +145,16 @@ fun MarketplaceScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Max Interest Rate:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${String.format("%.1f", maxInterest)}% p.a.", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = if (isHindi) "अधिकतम ब्याज दर:" else "Max Interest Rate:",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${String.format("%.1f", maxInterest)}% p.a.",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                         Slider(
                             value = maxInterest.toFloat(),
@@ -140,11 +162,94 @@ fun MarketplaceScreen(
                             valueRange = 6.0f..12.0f,
                             steps = 11
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isHindi) "अधिकतम राशि:" else "Max Loan Amount:",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "₹${String.format("%,.0f", maxAmount)}",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = maxAmount.toFloat(),
+                            onValueChange = { viewModel.setMaxAmountFilter(it.toDouble()) },
+                            valueRange = 10000f..100000f,
+                            steps = 8
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isHindi) "अधिकतम अवधि:" else "Max Duration:",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "$maxTerm ${if (isHindi) "माह" else "months"}",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = maxTerm.toFloat(),
+                            onValueChange = { viewModel.setMaxTermFilter(it.toInt()) },
+                            valueRange = 3f..24f,
+                            steps = 6
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    viewModel.resetFilters()
+                                }
+                            ) {
+                                Text(if (isHindi) "फ़िल्टर रीसेट करें" else "Reset Filters")
+                            }
+                        }
                     }
                 }
             }
 
-            // Loans list
+            if (isLoading) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = PrimaryYellow)
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+
+            if (!screenError.isNullOrBlank() && loans.isEmpty()) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = screenError ?: "",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(onClick = { viewModel.refreshData() }) {
+                            Text(if (isHindi) "पुनः प्रयास करें" else "Retry")
+                        }
+                    }
+                }
+            }
+
             if (loans.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -161,7 +266,7 @@ fun MarketplaceScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = if (isHindi) "नया लोन अनुरोध करने के लिए नीचे बटन दबाएं" else "Try clearing filters or request a new loan",
+                            text = if (isHindi) "फ़िल्टर साफ़ करें या नया लोन अनुरोध करें" else "Try clearing filters or request a new loan",
                             fontSize = 13.sp,
                             color = Color.Gray
                         )
@@ -178,7 +283,8 @@ fun MarketplaceScreen(
                             isLender = isLender,
                             isHindi = isHindi,
                             onSpeak = onSpeak,
-                            onFundClick = { selectedLoanToFund = loan }
+                            onFundClick = { selectedLoanToFund = loan },
+                            onCardClick = { viewModel.fetchLoanDetail(loan.id) }
                         )
                     }
                 }
@@ -186,7 +292,20 @@ fun MarketplaceScreen(
         }
     }
 
-    // Fund Loan Dialog
+    selectedLoanDetail?.let { detail ->
+        LoanDetailDialog(
+            loan = detail,
+            isLender = isLender,
+            isHindi = isHindi,
+            onDismiss = { viewModel.clearLoanDetail() },
+            onSpeak = onSpeak,
+            onFundClick = {
+                viewModel.clearLoanDetail()
+                selectedLoanToFund = detail
+            }
+        )
+    }
+
     selectedLoanToFund?.let { loan ->
         FundLoanDialog(
             loan = loan,

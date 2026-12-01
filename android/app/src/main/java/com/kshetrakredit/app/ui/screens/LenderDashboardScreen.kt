@@ -15,7 +15,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kshetrakredit.app.ui.components.TrustScoreBadge
-import com.kshetrakredit.app.ui.theme.PrimaryYellow
 import com.kshetrakredit.app.ui.theme.TrustHigh
 import com.kshetrakredit.app.ui.viewmodel.MainViewModel
 
@@ -24,6 +23,7 @@ fun LenderDashboardScreen(viewModel: MainViewModel) {
     val user by viewModel.currentUser.collectAsState()
     val investments by viewModel.lenderInvestments.collectAsState()
     val summary by viewModel.lenderSummary.collectAsState()
+    val platformStats by viewModel.platformStats.collectAsState()
     val isHindi by viewModel.isHindi.collectAsState()
 
     LazyColumn(
@@ -32,7 +32,6 @@ fun LenderDashboardScreen(viewModel: MainViewModel) {
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp)
     ) {
-        // Lender Header Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -83,12 +82,67 @@ fun LenderDashboardScreen(viewModel: MainViewModel) {
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        platformStats?.let { stats ->
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = if (isHindi) "कुल प्लेटफ़ॉर्म फंड" else "Platform Funded",
+                                fontSize = 11.sp,
+                                color = Color.Gray
+                            )
+                            Text(
+                                text = "₹${String.format("%,.0f", stats.totalVolumeFunded)}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (isHindi) "औसत ब्याज" else "Avg Return",
+                                fontSize = 11.sp,
+                                color = Color.Gray
+                            )
+                            Text(
+                                text = "${stats.averageInterestRate}% p.a.",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = if (isHindi) "उधारकर्ता" else "Borrowers",
+                                fontSize = 11.sp,
+                                color = Color.Gray
+                            )
+                            Text(
+                                text = "${stats.totalBorrowers}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
         }
 
         item {
             Text(
-                text = if (isHindi) "मेरे सक्रिय निवेश" else "My Active Investments",
+                text = if (isHindi) "मेरे सक्रिय निवेश" else "My Investment History",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -110,7 +164,11 @@ fun LenderDashboardScreen(viewModel: MainViewModel) {
                 }
             }
         } else {
-            items(investments) { item ->
+            items(investments, key = { it.id }) { item ->
+                val repayments = item.loanRequest.repayments.orEmpty()
+                val paidCount = repayments.count { it.status == "PAID" }
+                val expectedReturn = item.amount * (item.loanRequest.interestRate / 100.0) * (item.loanRequest.repaymentTerm / 12.0)
+
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -130,9 +188,10 @@ fun LenderDashboardScreen(viewModel: MainViewModel) {
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "${item.loanRequest.interestRate}% p.a.",
+                                text = "${item.loanRequest.interestRate}% p.a. • ${item.loanRequest.status}",
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFD95F02)
+                                color = Color(0xFFD95F02),
+                                fontSize = 12.sp
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
@@ -146,6 +205,25 @@ fun LenderDashboardScreen(viewModel: MainViewModel) {
                             fontSize = 12.sp,
                             color = Color.Gray
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Est. Return: +₹${String.format("%,.0f", expectedReturn)}",
+                                fontSize = 12.sp,
+                                color = TrustHigh,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (repayments.isNotEmpty()) {
+                                Text(
+                                    text = "Repayment: $paidCount/${repayments.size} EMIs",
+                                    fontSize = 12.sp,
+                                    color = Color.Gray
+                                )
+                            }
+                        }
                     }
                 }
             }

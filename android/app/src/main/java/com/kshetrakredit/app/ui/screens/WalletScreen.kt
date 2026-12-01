@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kshetrakredit.app.ui.components.UPIBottomSheet
 import com.kshetrakredit.app.ui.theme.PrimaryYellow
-import com.kshetrakredit.app.ui.theme.PrimaryYellowDark
 import com.kshetrakredit.app.ui.theme.SecondaryOrange
 import com.kshetrakredit.app.ui.theme.TrustHigh
 import com.kshetrakredit.app.ui.viewmodel.MainViewModel
@@ -29,6 +29,11 @@ fun WalletScreen(viewModel: MainViewModel) {
     val balance by viewModel.walletBalance.collectAsState()
     val transactions by viewModel.transactions.collectAsState()
     val isHindi by viewModel.isHindi.collectAsState()
+    val isOffline by viewModel.isOfflineMode.collectAsState()
+    val isConnected by viewModel.isDeviceConnected.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
+    val canTransact = isConnected && !isOffline
 
     var showUpiSheet by remember { mutableStateOf(false) }
     var isDeposit by remember { mutableStateOf(true) }
@@ -39,7 +44,6 @@ fun WalletScreen(viewModel: MainViewModel) {
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp)
     ) {
-        // Gradient Wallet Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -57,12 +61,28 @@ fun WalletScreen(viewModel: MainViewModel) {
                         .padding(20.dp)
                 ) {
                     Column {
-                        Text(
-                            text = if (isHindi) "क्षेत्र डिजिटल वॉलेट" else "Kshetra Digital Wallet",
-                            color = Color(0xFF1E2022),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isHindi) "क्षेत्र डिजिटल वॉलेट" else "Kshetra Digital Wallet",
+                                color = Color(0xFF1E2022),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            IconButton(
+                                onClick = { viewModel.refreshData() },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh Wallet",
+                                    tint = Color(0xFF1E2022)
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "₹${String.format("%,.2f", balance)}",
@@ -78,7 +98,6 @@ fun WalletScreen(viewModel: MainViewModel) {
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        // Action Buttons
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -88,6 +107,7 @@ fun WalletScreen(viewModel: MainViewModel) {
                                     isDeposit = true
                                     showUpiSheet = true
                                 },
+                                enabled = canTransact && !isLoading,
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color.White,
@@ -105,6 +125,7 @@ fun WalletScreen(viewModel: MainViewModel) {
                                     isDeposit = false
                                     showUpiSheet = true
                                 },
+                                enabled = canTransact && !isLoading,
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.outlinedButtonColors(
                                     contentColor = Color.White
@@ -115,6 +136,19 @@ fun WalletScreen(viewModel: MainViewModel) {
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(if (isHindi) "निकासी" else "Withdraw", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
+                        }
+
+                        if (!canTransact) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (isHindi) {
+                                    "वॉलेट लेनदेन के लिए इंटरनेट और सर्वर कनेक्शन आवश्यक है"
+                                } else {
+                                    "Online server connection required for wallet transactions"
+                                },
+                                fontSize = 11.sp,
+                                color = Color.White
+                            )
                         }
                     }
                 }
@@ -146,7 +180,7 @@ fun WalletScreen(viewModel: MainViewModel) {
                 }
             }
         } else {
-            items(transactions) { tx ->
+            items(transactions, key = { it.id }) { tx ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -161,14 +195,14 @@ fun WalletScreen(viewModel: MainViewModel) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = tx.description,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp
                             )
                             Text(
-                                text = "${tx.upiApp ?: "UPI"} • ${tx.status}",
+                                text = "${tx.upiApp ?: "UPI"} • ${tx.status}${tx.createdAt?.let { " • ${it.take(10)}" } ?: ""}",
                                 fontSize = 12.sp,
                                 color = Color.Gray
                             )

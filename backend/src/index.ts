@@ -1,13 +1,14 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { checkDatabaseConnection, prisma } from './utils/prisma';
+import { checkDatabaseConnection } from './utils/prisma';
 
 import authRoutes from './routes/authRoutes';
 import loanRoutes from './routes/loanRoutes';
 import dashboardRoutes from './routes/dashboardRoutes';
 import walletRoutes from './routes/walletRoutes';
 import chatbotRoutes from './routes/chatbotRoutes';
+import notificationRoutes from './routes/notificationRoutes';
 
 dotenv.config();
 
@@ -59,30 +60,13 @@ app.get(['/api/health', '/health'], async (_req: Request, res: Response) => {
   }
 });
 
-// Notifications endpoint
-app.get('/api/notifications', async (req: Request, res: Response) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-      res.status(401).json({ message: 'Token required' });
-      return;
-    }
-    const notifications = await prisma.notification.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 20
-    });
-    res.json({ notifications });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
 // API Routes
 app.use(['/api/auth', '/auth'], authRoutes);
 app.use(['/api/loans', '/loans'], loanRoutes);
 app.use(['/api/dashboard', '/dashboard'], dashboardRoutes);
 app.use(['/api/wallet', '/wallet'], walletRoutes);
 app.use(['/api/chatbot', '/chatbot'], chatbotRoutes);
+app.use(['/api/notifications', '/notifications'], notificationRoutes);
 
 // 404 Handler
 app.use((req: Request, res: Response) => {

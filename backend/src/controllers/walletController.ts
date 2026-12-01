@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { validationResult } from 'express-validator';
 import { prisma } from '../utils/prisma';
 import { AuthRequest } from '../middleware/authMiddleware';
 
@@ -22,18 +23,24 @@ export const getWalletData = async (req: AuthRequest, res: Response): Promise<vo
       transactions
     });
   } catch (error: any) {
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    res.status(500).json({ message: 'Internal server error' });
   }
 };
 
 export const topupWalletUPI = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+      return;
+    }
+
     const userId = req.user!.id;
     const { amount, upiId, upiApp } = req.body;
     const numAmount = parseFloat(amount);
 
-    if (!numAmount || numAmount <= 0) {
-      res.status(400).json({ message: 'Valid positive amount required' });
+    if (!numAmount || numAmount <= 0 || numAmount > 500000) {
+      res.status(400).json({ message: 'Amount must be between ₹1 and ₹5,00,000' });
       return;
     }
 
@@ -71,12 +78,18 @@ export const topupWalletUPI = async (req: AuthRequest, res: Response): Promise<v
       ...result
     });
   } catch (error: any) {
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    res.status(500).json({ message: 'Internal server error' });
   }
 };
 
 export const withdrawWalletUPI = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+      return;
+    }
+
     const userId = req.user!.id;
     const { amount, upiId, upiApp } = req.body;
     const numAmount = parseFloat(amount);
@@ -86,16 +99,22 @@ export const withdrawWalletUPI = async (req: AuthRequest, res: Response): Promis
       return;
     }
 
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.walletBalance < numAmount) {
-      res.status(400).json({ message: 'Insufficient wallet balance for withdrawal' });
-      return;
-    }
-
     const result = await prisma.$transaction(async (tx) => {
-      const updatedUser = await tx.user.update({
-        where: { id: userId },
+      const debited = await tx.user.updateMany({
+        where: {
+          id: userId,
+          walletBalance: { gte: numAmount }
+        },
         data: { walletBalance: { decrement: numAmount } }
+      });
+
+      if (debited.count === 0) {
+        return null;
+      }
+
+      const updatedUser = await tx.user.findUnique({
+        where: { id: userId },
+        select: { walletBalance: true }
       });
 
       const txRecord = await tx.walletTransaction.create({
@@ -118,14 +137,19 @@ export const withdrawWalletUPI = async (req: AuthRequest, res: Response): Promis
         }
       });
 
-      return { newBalance: updatedUser.walletBalance, transaction: txRecord };
+      return { newBalance: updatedUser?.walletBalance ?? 0, transaction: txRecord };
     });
+
+    if (!result) {
+      res.status(400).json({ message: 'Insufficient wallet balance for withdrawal' });
+      return;
+    }
 
     res.json({
       message: 'Withdrawal processed successfully',
       ...result
     });
   } catch (error: any) {
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    res.status(500).json({ message: 'Internal server error' });
   }
 };

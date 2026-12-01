@@ -22,7 +22,10 @@ router.post(
   [
     body('amount').isFloat({ min: 2000, max: 100000 }).withMessage('Amount must be between ₹2,000 and ₹1,00,000'),
     body('purpose').trim().isLength({ min: 10, max: 500 }).withMessage('Purpose must be 10-500 characters'),
-    body('repaymentTerm').isInt({ min: 1, max: 24 }).withMessage('Term must be 1-24 months')
+    body('repaymentTerm').isInt({ min: 1, max: 24 }).withMessage('Term must be 1-24 months'),
+    body('interestRate').optional().isFloat({ min: 1, max: 24 }).withMessage('Interest rate must be 1-24%'),
+    body('category').optional().isString().trim(),
+    body('collateral').optional().isString().trim()
   ],
   createLoanRequest
 );
@@ -42,7 +45,7 @@ router.post(
   authMiddleware,
   requireRole([Role.BORROWER]),
   [
-    body('repaymentId').notEmpty().withMessage('Repayment ID is required')
+    body('repaymentId').trim().notEmpty().withMessage('Repayment ID is required')
   ],
   repayLoanInstallment
 );

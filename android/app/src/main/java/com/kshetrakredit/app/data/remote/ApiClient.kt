@@ -1,5 +1,7 @@
 package com.kshetrakredit.app.data.remote
 
+import com.google.gson.Gson
+import com.kshetrakredit.app.BuildConfig
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -8,42 +10,49 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object ApiClient {
-    // 10.0.2.2 is the Android Emulator alias to host machine localhost:5001
-    var baseUrl: String = "http://10.0.2.2:5001/"
 
-    var authToken: String? = null
+    val defaultBaseUrl: String
+        get() = BuildConfig.BASE_URL
 
-    private val authInterceptor = Interceptor { chain ->
-        val original = chain.request()
-        val requestBuilder = original.newBuilder()
-
-        authToken?.let { token ->
-            requestBuilder.addHeader("Authorization", "Bearer $token")
+    fun createOkHttpClient(
+        authInterceptor: Interceptor
+    ): OkHttpClient {
+        val loggingInterceptor = HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) {
+                HttpLoggingInterceptor.Level.BODY
+            } else {
+                HttpLoggingInterceptor.Level.NONE
+            }
         }
 
-        requestBuilder.addHeader("Accept", "application/json")
-        chain.proceed(requestBuilder.build())
-    }
-
-    private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
-    }
-
-    private val okHttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        return OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
             .addInterceptor(loggingInterceptor)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .build()
     }
 
-    val service: KshetraApiService by lazy {
-        Retrofit.Builder()
-            .baseUrl(baseUrl)
+    fun createRetrofit(
+        baseUrl: String = defaultBaseUrl,
+        okHttpClient: OkHttpClient,
+        gson: Gson = Gson()
+    ): Retrofit {
+        val normalizedUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+        return Retrofit.Builder()
+            .baseUrl(normalizedUrl)
             .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
+            .addConverterFactory(GsonConverterFactory.create(gson))
             .build()
+    }
+
+    fun createService(
+        baseUrl: String = defaultBaseUrl,
+        okHttpClient: OkHttpClient,
+        gson: Gson = Gson()
+    ): KshetraApiService {
+        return createRetrofit(baseUrl, okHttpClient, gson)
             .create(KshetraApiService::class.java)
     }
 }

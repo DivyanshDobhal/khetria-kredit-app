@@ -1,7 +1,5 @@
 package com.kshetrakredit.app.data.model
 
-import com.google.gson.annotations.SerializedName
-
 data class User(
     val id: String,
     val name: String,
@@ -17,6 +15,14 @@ data class AuthResponse(
     val message: String,
     val token: String,
     val user: User
+)
+
+data class CurrentUserResponse(
+    val user: User
+)
+
+data class LogoutResponse(
+    val message: String
 )
 
 data class LoginRequest(
@@ -68,6 +74,10 @@ data class LenderInfo(
     val name: String
 )
 
+data class LoanDetailResponse(
+    val loan: LoanRequest
+)
+
 data class CreateLoanPayload(
     val amount: Double,
     val purpose: String,
@@ -77,17 +87,13 @@ data class CreateLoanPayload(
     val interestRate: Double
 )
 
-data class FundLoanPayload(
-    val amount: Double
+data class CreateLoanResponse(
+    val message: String,
+    val loan: LoanRequest
 )
 
-data class Repayment(
-    val id: String,
-    val amount: Double,
-    val dueDate: String,
-    val paidDate: String? = null,
-    val status: String = "PENDING", // PENDING, PAID
-    val installmentNo: Int = 1
+data class FundLoanPayload(
+    val amount: Double
 )
 
 data class RepayPayload(
@@ -106,6 +112,7 @@ data class MyLoansResponse(
 data class BorrowerSummary(
     val totalBorrowed: Double,
     val totalFunded: Double,
+    val outstandingBalance: Double = 0.0,
     val activeCount: Int,
     val completedCount: Int,
     val pendingCount: Int
@@ -144,9 +151,24 @@ data class PlatformStats(
     val averageFundingHours: Double
 )
 
+data class Repayment(
+    val id: String,
+    val amount: Double,
+    val dueDate: String,
+    val paidDate: String? = null,
+    val status: String = "PENDING", // PENDING, PAID, OVERDUE
+    val installmentNo: Int = 1
+)
+
 data class WalletResponse(
     val balance: Double,
     val transactions: List<WalletTransaction>
+)
+
+data class WalletMutationResponse(
+    val message: String,
+    val newBalance: Double,
+    val transaction: WalletTransaction
 )
 
 data class WalletTransaction(
@@ -166,6 +188,30 @@ data class UPIPayload(
     val upiApp: String
 )
 
+data class NotificationItem(
+    val id: String,
+    val userId: String,
+    val title: String,
+    val message: String,
+    val isRead: Boolean = false,
+    val createdAt: String? = null
+)
+
+data class NotificationsResponse(
+    val notifications: List<NotificationItem>,
+    val unreadCount: Int = 0
+)
+
+data class MarkNotificationReadResponse(
+    val message: String,
+    val notification: NotificationItem
+)
+
+data class MarkAllReadResponse(
+    val message: String,
+    val updatedCount: Int
+)
+
 data class ChatbotRequest(
     val query: String,
     val language: String = "en"
@@ -182,3 +228,23 @@ data class ChatMessage(
     val text: String,
     val suggestions: List<String> = emptyList()
 )
+
+data class ApiErrorBody(
+    val message: String? = null,
+    val errors: List<ValidationErrorItem>? = null
+)
+
+data class ValidationErrorItem(
+    val msg: String? = null,
+    val path: String? = null
+)
+
+sealed class RepoResult<out T> {
+    data class Success<T>(val data: T, val isFromCache: Boolean = false) : RepoResult<T>()
+    data class Error(
+        val message: String,
+        val httpCode: Int? = null,
+        val isNetworkError: Boolean = false,
+        val isUnauthorized: Boolean = false
+    ) : RepoResult<Nothing>()
+}

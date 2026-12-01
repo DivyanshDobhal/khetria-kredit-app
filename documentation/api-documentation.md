@@ -1,8 +1,15 @@
 # Kshetra Kredit Android REST API Documentation
 
-Base URL: `http://localhost:5001/` (or `http://10.0.2.2:5001/` from Android Emulator)
+Base URL: `http://localhost:5001/` (Android Emulator: `http://10.0.2.2:5001/`, configurable via `API_BASE_URL` in Gradle properties)
 
-## 1. Authentication Endpoints
+## 1. Health & Status
+
+- `GET /api` — Backend service metadata & status
+- `GET /api/health` — PostgreSQL connection check and latency
+
+---
+
+## 2. Authentication Endpoints
 
 ### Register User
 - **Method**: `POST /api/auth/register`
@@ -42,59 +49,46 @@ Base URL: `http://localhost:5001/` (or `http://10.0.2.2:5001/` from Android Emul
   "password": "password123"
 }
 ```
-- **Response** `200 OK`:
-```json
-{
-  "message": "Login successful",
-  "token": "eyJhbGciOi...",
-  "user": { ... }
-}
-```
+- **Response** `200 OK`: Returns `{ message, token, user }`. Returns `401` on invalid credentials.
+
+### Current Authenticated User
+- **Method**: `GET /api/auth/me`
+- **Headers**: `Authorization: Bearer <TOKEN>`
+- **Response** `200 OK`: Returns `{ user }`.
 
 ### Switch Active Role
 - **Method**: `POST /api/auth/switch-role`
 - **Headers**: `Authorization: Bearer <TOKEN>`
-- **Response** `200 OK`: Switches between `BORROWER` and `LENDER`.
+- **Response** `200 OK`: Switches between `BORROWER` and `LENDER` and issues a refreshed JWT `{ message, token, user }`.
+
+### Logout
+- **Method**: `POST /api/auth/logout`
+- **Headers**: `Authorization: Bearer <TOKEN>`
+- **Response** `200 OK`: `{ "message": "Logged out successfully" }`.
 
 ---
 
-## 2. Loans & Marketplace Endpoints
+## 3. Loans & Marketplace Endpoints
 
 ### List Marketplace Loans
 - **Method**: `GET /api/loans`
 - **Query Parameters**:
-  - `category` (optional, e.g. "Agriculture", "Small Business")
-  - `minInterest` (optional float)
-  - `maxInterest` (optional float)
-  - `search` (optional string search in purpose or borrower)
-- **Response** `200 OK`:
-```json
-{
-  "loans": [
-    {
-      "id": "uuid",
-      "amount": 45000,
-      "purpose": "Organic seeds and irrigation equipment",
-      "repaymentTerm": 6,
-      "interestRate": 7.5,
-      "category": "Agriculture",
-      "collateral": "Land Lease Agreement",
-      "status": "FUNDING",
-      "amountFunded": 20000,
-      "borrower": {
-        "id": "uuid",
-        "name": "Ramesh Sharma",
-        "trustScore": 88,
-        "creditScore": 720
-      }
-    }
-  ]
-}
-```
+  - `category` (optional: `Agriculture`, `Small Business`, `Education`, `Healthcare`, `Personal`)
+  - `minInterest` / `maxInterest` (optional float)
+  - `minAmount` / `maxAmount` (optional float)
+  - `minTerm` / `maxTerm` (optional integer months)
+  - `status` (optional: `PENDING`, `FUNDING`, `FUNDED`, `REPAID`, or `All`)
+  - `search` (optional string search in purpose, category, or borrower name)
+- **Response** `200 OK`: `{ loans: [...] }`
+
+### Get Loan Details
+- **Method**: `GET /api/loans/:id`
+- **Response** `200 OK`: `{ loan: { ..., borrower, fundings, repayments } }`
 
 ### Create Loan Request
 - **Method**: `POST /api/loans`
 - **Headers**: `Authorization: Bearer <TOKEN>` (Requires `BORROWER` role)
+- **Validation**: `amount` (`2000..100000`), `purpose` (`10..500` chars), `repaymentTerm` (`1..24` months), optional `interestRate` (`1..24`)
 - **Request Body**:
 ```json
 {
@@ -107,9 +101,10 @@ Base URL: `http://localhost:5001/` (or `http://10.0.2.2:5001/` from Android Emul
 }
 ```
 
-### Fund Loan
+### Fund Loan (Transactional)
 - **Method**: `POST /api/loans/:id/fund`
 - **Headers**: `Authorization: Bearer <TOKEN>` (Requires `LENDER` role)
+- **Validation**: Minimum ₹100, cannot exceed remaining amount, prevents self-funding and concurrent overfunding via Prisma `$transaction`.
 - **Request Body**:
 ```json
 {
@@ -117,9 +112,10 @@ Base URL: `http://localhost:5001/` (or `http://10.0.2.2:5001/` from Android Emul
 }
 ```
 
-### Repay Loan Installment
+### Repay Loan Installment (Transactional)
 - **Method**: `POST /api/loans/repay`
 - **Headers**: `Authorization: Bearer <TOKEN>` (Requires `BORROWER` role)
+- **Behavior**: Atomically debits borrower, marks installment `PAID`, boosts borrower `trustScore` (+2), distributes repayment share to lenders, and marks loan `REPAID` when all installments are settled.
 - **Request Body**:
 ```json
 {
@@ -129,23 +125,31 @@ Base URL: `http://localhost:5001/` (or `http://10.0.2.2:5001/` from Android Emul
 
 ---
 
-## 3. Dashboard Endpoints
+## 4. Dashboard Endpoints
 
-- `GET /api/dashboard/my-loans`: Retrieves borrower's loans, active counts, and repayment schedules.
-- `GET /api/dashboard/my-investments`: Retrieves lender's investments, funded amounts, and projected earnings.
-- `GET /api/dashboard/stats`: Platform-wide stats (total borrowers, volume funded, avg interest rate, default rate).
-
----
-
-## 4. Wallet & UPI Endpoints
-
-- `GET /api/wallet`: Current INR balance and transaction ledger.
-- `POST /api/wallet/topup`: Add funds via UPI simulation.
-- `POST /api/wallet/withdraw`: Withdraw funds to a VPA.
+- `GET /api/dashboard/my-loans`: (`BORROWER`) Returns borrower's loans, repayment schedules, and `summary` (`totalBorrowed`, `totalFunded`, `outstandingBalance`, `activeCount`, `completedCount`, `pendingCount`).
+- `GET /api/dashboard/my-investments`: (`LENDER`) Returns lender's fundings, borrower/repayment progress, and `summary` (`totalInvested`, `activeCount`, `estimatedReturns`).
+- `GET /api/dashboard/stats`: (Authenticated) Platform-wide stats (`totalLoans`, `fundedLoans`, `totalBorrowers`, `totalLenders`, `totalVolumeFunded`, `averageInterestRate`, `defaultRatePercentage`, `averageFundingHours`).
 
 ---
 
-## 5. Kshetra AI Chatbot
+## 5. Wallet & UPI Endpoints
+
+- `GET /api/wallet`: Current INR balance and transaction ledger (`last 50`).
+- `POST /api/wallet/topup`: Add funds via UPI (`{ amount, upiId, upiApp }`).
+- `POST /api/wallet/withdraw`: Atomic balance-checked withdrawal to VPA (`{ amount, upiId, upiApp }`).
+
+---
+
+## 6. Notifications Endpoints
+
+- `GET /api/notifications`: Returns `{ notifications, unreadCount }` scoped strictly to the authenticated user.
+- `PATCH /api/notifications/:id/read`: Marks a user's notification as read (ownership enforced with `403`).
+- `POST /api/notifications/read-all`: Marks all unread notifications for the authenticated user as read.
+
+---
+
+## 7. Kshetra AI Chatbot
 
 - **Method**: `POST /api/chatbot`
 - **Request Body**:

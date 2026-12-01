@@ -18,7 +18,10 @@ class AudioTtsHelper(context: Context) : TextToSpeech.OnInitListener {
     fun speak(text: String, isHindi: Boolean = false) {
         if (!isInitialized || tts == null) return
 
-        val locale = if (isHindi) Locale("hi", "IN") else Locale("en", "IN")
+        val locale = Locale.Builder()
+            .setLanguage(if (isHindi) "hi" else "en")
+            .setRegion("IN")
+            .build()
         tts?.language = locale
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "KshetraTTS")
     }

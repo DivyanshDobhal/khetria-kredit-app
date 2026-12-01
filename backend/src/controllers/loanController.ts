@@ -4,11 +4,19 @@ import { prisma } from '../utils/prisma';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { LoanStatus, RepaymentStatus } from '@prisma/client';
 
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export const createLoanRequest = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      res.status(400).json({ errors: errors.array() });
+      res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
       return;
     }
 
@@ -20,8 +28,8 @@ export const createLoanRequest = async (req: AuthRequest, res: Response): Promis
     const loan = await prisma.loanRequest.create({
       data: {
         amount: parseFloat(amount),
-        purpose,
-        repaymentTerm: parseInt(repaymentTerm),
+        purpose: purpose.trim(),
+        repaymentTerm: parseInt(repaymentTerm, 10),
         interestRate: rate,
         category: category || 'Personal',
         collateral: collateral || 'None',
@@ -36,7 +44,6 @@ export const createLoanRequest = async (req: AuthRequest, res: Response): Promis
       }
     });
 
-    // Create notification
     await prisma.notification.create({
       data: {
         userId: borrowerId,
@@ -51,13 +58,23 @@ export const createLoanRequest = async (req: AuthRequest, res: Response): Promis
     });
   } catch (error: any) {
     console.error('Create loan error:', error);
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    res.status(500).json({ message: 'Internal server error' });
   }
 };
 
 export const getMarketplaceLoans = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { category, minInterest, maxInterest, status, search, minAmount, maxAmount } = req.query;
+    const {
+      category,
+      minInterest,
+      maxInterest,
+      status,
+      search,
+      minAmount,
+      maxAmount,
+      minTerm,
+      maxTerm
+    } = req.query;
 
     const where: any = {};
 
@@ -83,11 +100,18 @@ export const getMarketplaceLoans = async (req: Request, res: Response): Promise<
       if (maxAmount) where.amount.lte = parseFloat(maxAmount as string);
     }
 
-    if (search && typeof search === 'string') {
+    if (minTerm || maxTerm) {
+      where.repaymentTerm = {};
+      if (minTerm) where.repaymentTerm.gte = parseInt(minTerm as string, 10);
+      if (maxTerm) where.repaymentTerm.lte = parseInt(maxTerm as string, 10);
+    }
+
+    if (search && typeof search === 'string' && search.trim().length > 0) {
+      const q = search.trim();
       where.OR = [
-        { purpose: { contains: search, mode: 'insensitive' } },
-        { category: { contains: search, mode: 'insensitive' } },
-        { borrower: { name: { contains: search, mode: 'insensitive' } } }
+        { purpose: { contains: q, mode: 'insensitive' } },
+        { category: { contains: q, mode: 'insensitive' } },
+        { borrower: { name: { contains: q, mode: 'insensitive' } } }
       ];
     }
 
@@ -117,7 +141,7 @@ export const getMarketplaceLoans = async (req: Request, res: Response): Promise<
     res.json({ loans });
   } catch (error: any) {
     console.error('Get marketplace loans error:', error);
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    res.status(500).json({ message: 'Internal server error' });
   }
 };
 
@@ -157,7 +181,7 @@ export const getLoanById = async (req: Request, res: Response): Promise<void> =>
 
     res.json({ loan });
   } catch (error: any) {
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    res.status(500).json({ message: 'Internal server error' });
   }
 };
 
@@ -165,7 +189,7 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      res.status(400).json({ errors: errors.array() });
+      res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
       return;
     }
 
@@ -174,57 +198,59 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
     const lenderId = req.user!.id;
     const fundAmount = parseFloat(amount);
 
-    const lender = await prisma.user.findUnique({
-      where: { id: lenderId }
-    });
+    const txResult = await prisma.$transaction(async (tx) => {
+      const loan = await tx.loanRequest.findUnique({ where: { id } });
+      if (!loan) {
+        throw new HttpError(404, 'Loan request not found');
+      }
 
-    if (!lender) {
-      res.status(404).json({ message: 'Lender not found' });
-      return;
-    }
+      if (loan.borrowerId === lenderId) {
+        throw new HttpError(400, 'You cannot fund your own loan request');
+      }
 
-    if (lender.walletBalance < fundAmount) {
-      res.status(400).json({
-        message: 'Insufficient wallet balance. Please add funds using UPI.'
-      });
-      return;
-    }
+      if (loan.status === LoanStatus.FUNDED || loan.status === LoanStatus.REPAID) {
+        throw new HttpError(400, 'Loan is already fully funded or closed');
+      }
 
-    const loan = await prisma.loanRequest.findUnique({
-      where: { id }
-    });
+      const remainingToFund = Math.round((loan.amount - loan.amountFunded) * 100) / 100;
+      if (fundAmount > remainingToFund) {
+        throw new HttpError(400, `Maximum allowed funding for this loan is ₹${remainingToFund}`);
+      }
 
-    if (!loan) {
-      res.status(404).json({ message: 'Loan request not found' });
-      return;
-    }
-
-    if (loan.status === LoanStatus.FUNDED || loan.status === LoanStatus.REPAID) {
-      res.status(400).json({ message: 'Loan is already fully funded or closed' });
-      return;
-    }
-
-    const remainingToFund = loan.amount - loan.amountFunded;
-    if (fundAmount > remainingToFund) {
-      res.status(400).json({
-        message: `Maximum allowed funding for this loan is ₹${remainingToFund}`
-      });
-      return;
-    }
-
-    const newAmountFunded = loan.amountFunded + fundAmount;
-    const isFullyFunded = newAmountFunded >= loan.amount;
-    const newStatus = isFullyFunded ? LoanStatus.FUNDED : LoanStatus.FUNDING;
-
-    // Run transaction
-    const result = await prisma.$transaction(async (tx) => {
-      // 1. Deduct from lender wallet
-      await tx.user.update({
-        where: { id: lenderId },
+      const debited = await tx.user.updateMany({
+        where: {
+          id: lenderId,
+          walletBalance: { gte: fundAmount }
+        },
         data: { walletBalance: { decrement: fundAmount } }
       });
 
-      // 2. Record debit transaction
+      if (debited.count === 0) {
+        throw new HttpError(400, 'Insufficient wallet balance. Please add funds using UPI.');
+      }
+
+      const newAmountFunded = Math.round((loan.amountFunded + fundAmount) * 100) / 100;
+      const isFullyFunded = newAmountFunded >= loan.amount;
+      const newStatus = isFullyFunded ? LoanStatus.FUNDED : LoanStatus.FUNDING;
+
+      const loanUpdated = await tx.loanRequest.updateMany({
+        where: {
+          id: loan.id,
+          amountFunded: loan.amountFunded,
+          status: { in: [LoanStatus.PENDING, LoanStatus.FUNDING] }
+        },
+        data: {
+          amountFunded: newAmountFunded,
+          status: newStatus
+        }
+      });
+
+      if (loanUpdated.count === 0) {
+        throw new HttpError(409, 'Loan funding state changed concurrently. Please retry.');
+      }
+
+      const updatedLoan = await tx.loanRequest.findUnique({ where: { id: loan.id } });
+
       await tx.walletTransaction.create({
         data: {
           userId: lenderId,
@@ -234,7 +260,6 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
         }
       });
 
-      // 3. Create Funding entry
       const funding = await tx.funding.create({
         data: {
           amount: fundAmount,
@@ -243,16 +268,6 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
         }
       });
 
-      // 4. Update Loan Request
-      const updatedLoan = await tx.loanRequest.update({
-        where: { id: loan.id },
-        data: {
-          amountFunded: newAmountFunded,
-          status: newStatus
-        }
-      });
-
-      // 5. If fully funded, credit borrower and generate repayment schedule
       if (isFullyFunded) {
         await tx.user.update({
           where: { id: loan.borrowerId },
@@ -268,8 +283,6 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
           }
         });
 
-        // Generate monthly repayment schedule
-        const monthlyInterest = (loan.interestRate / 100) / 12;
         const totalAmountWithInterest = loan.amount * (1 + (loan.interestRate / 100) * (loan.repaymentTerm / 12));
         const monthlyInstallment = Math.round((totalAmountWithInterest / loan.repaymentTerm) * 100) / 100;
 
@@ -287,7 +300,6 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
           });
         }
 
-        // Notify borrower
         await tx.notification.create({
           data: {
             userId: loan.borrowerId,
@@ -297,7 +309,6 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
         });
       }
 
-      // Notify lender
       await tx.notification.create({
         data: {
           userId: lenderId,
@@ -306,59 +317,90 @@ export const fundLoan = async (req: AuthRequest, res: Response): Promise<void> =
         }
       });
 
-      return { funding, updatedLoan };
+      return { funding, updatedLoan, isFullyFunded };
     });
 
     res.json({
-      message: isFullyFunded ? 'Loan fully funded!' : 'Funding recorded successfully',
-      result
+      message: txResult.isFullyFunded ? 'Loan fully funded!' : 'Funding recorded successfully',
+      result: {
+        funding: txResult.funding,
+        updatedLoan: txResult.updatedLoan
+      }
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ message: error.message });
+      return;
+    }
     console.error('Fund loan error:', error);
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    res.status(500).json({ message: 'Internal server error' });
   }
 };
 
 export const repayLoanInstallment = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+      return;
+    }
+
     const { repaymentId } = req.body;
     const borrowerId = req.user!.id;
 
-    const repayment = await prisma.repayment.findUnique({
-      where: { id: repaymentId },
-      include: { loanRequest: true }
-    });
-
-    if (!repayment) {
-      res.status(404).json({ message: 'Repayment not found' });
-      return;
-    }
-
-    if (repayment.loanRequest.borrowerId !== borrowerId) {
-      res.status(403).json({ message: 'Unauthorized repayment attempt' });
-      return;
-    }
-
-    if (repayment.status === RepaymentStatus.PAID) {
-      res.status(400).json({ message: 'Installment already paid' });
-      return;
-    }
-
-    const borrower = await prisma.user.findUnique({ where: { id: borrowerId } });
-    if (!borrower || borrower.walletBalance < repayment.amount) {
-      res.status(400).json({ message: 'Insufficient wallet balance to pay repayment' });
-      return;
-    }
-
     await prisma.$transaction(async (tx) => {
-      // Deduct from borrower
-      await tx.user.update({
-        where: { id: borrowerId },
-        data: {
-          walletBalance: { decrement: repayment.amount },
-          trustScore: { increment: 2 } // Boost trust score on timely repayment!
+      const repayment = await tx.repayment.findUnique({
+        where: { id: repaymentId },
+        include: {
+          loanRequest: {
+            include: {
+              fundings: true
+            }
+          }
         }
       });
+
+      if (!repayment) {
+        throw new HttpError(404, 'Repayment not found');
+      }
+
+      if (repayment.loanRequest.borrowerId !== borrowerId) {
+        throw new HttpError(403, 'Unauthorized repayment attempt');
+      }
+
+      if (repayment.status === RepaymentStatus.PAID) {
+        throw new HttpError(400, 'Installment already paid');
+      }
+
+      const paidGuard = await tx.repayment.updateMany({
+        where: {
+          id: repaymentId,
+          status: { in: [RepaymentStatus.PENDING, RepaymentStatus.OVERDUE] }
+        },
+        data: {
+          status: RepaymentStatus.PAID,
+          paidDate: new Date()
+        }
+      });
+
+      if (paidGuard.count === 0) {
+        throw new HttpError(400, 'Installment already paid');
+      }
+
+      const debited = await tx.user.updateMany({
+        where: {
+          id: borrowerId,
+          walletBalance: { gte: repayment.amount }
+        },
+        data: {
+          walletBalance: { decrement: repayment.amount },
+          trustScore: { increment: 2 }
+        }
+      });
+
+      if (debited.count === 0) {
+        throw new HttpError(400, 'Insufficient wallet balance to pay repayment');
+      }
 
       await tx.walletTransaction.create({
         data: {
@@ -369,20 +411,43 @@ export const repayLoanInstallment = async (req: AuthRequest, res: Response): Pro
         }
       });
 
-      // Mark repayment paid
-      await tx.repayment.update({
-        where: { id: repaymentId },
-        data: {
-          status: RepaymentStatus.PAID,
-          paidDate: new Date()
+      const loanAmount = repayment.loanRequest.amount;
+      if (loanAmount > 0 && repayment.loanRequest.fundings.length > 0) {
+        const lenderTotals = new Map<string, number>();
+        for (const f of repayment.loanRequest.fundings) {
+          lenderTotals.set(f.lenderId, (lenderTotals.get(f.lenderId) || 0) + f.amount);
         }
-      });
 
-      // Check if all repayments for loan are completed
+        for (const [lenderId, fundedAmt] of lenderTotals.entries()) {
+          const share = Math.round(((fundedAmt / loanAmount) * repayment.amount) * 100) / 100;
+          if (share > 0) {
+            await tx.user.update({
+              where: { id: lenderId },
+              data: { walletBalance: { increment: share } }
+            });
+            await tx.walletTransaction.create({
+              data: {
+                userId: lenderId,
+                type: 'credit',
+                amount: share,
+                description: `Repayment share from Loan #${repayment.loanRequestId.substring(0, 8)} (EMI #${repayment.installmentNo})`
+              }
+            });
+            await tx.notification.create({
+              data: {
+                userId: lenderId,
+                title: 'Repayment Received 💰',
+                message: `Installment #${repayment.installmentNo} share of ₹${share} credited to your wallet.`
+              }
+            });
+          }
+        }
+      }
+
       const remainingUnpaid = await tx.repayment.count({
         where: {
           loanRequestId: repayment.loanRequestId,
-          status: RepaymentStatus.PENDING
+          status: { in: [RepaymentStatus.PENDING, RepaymentStatus.OVERDUE] }
         }
       });
 
@@ -404,6 +469,11 @@ export const repayLoanInstallment = async (req: AuthRequest, res: Response): Pro
 
     res.json({ message: 'Repayment installment processed successfully' });
   } catch (error: any) {
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ message: error.message });
+      return;
+    }
+    console.error('Repay installment error:', error);
+    res.status(500).json({ message: 'Internal server error' });
   }
 };

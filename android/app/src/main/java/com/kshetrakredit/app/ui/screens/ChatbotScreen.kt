@@ -9,9 +9,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +31,7 @@ fun ChatbotScreen(
 ) {
     val messages by viewModel.chatMessages.collectAsState()
     val isHindi by viewModel.isHindi.collectAsState()
+    val isSending by viewModel.isChatSending.collectAsState()
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -45,7 +46,6 @@ fun ChatbotScreen(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        // Chatbot Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -80,7 +80,6 @@ fun ChatbotScreen(
             }
         }
 
-        // Messages list
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -100,7 +99,15 @@ fun ChatbotScreen(
             }
         }
 
-        // Input Bar
+        if (isSending) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                color = PrimaryYellow
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -120,17 +127,18 @@ fun ChatbotScreen(
             Spacer(modifier = Modifier.width(8.dp))
             IconButton(
                 onClick = {
-                    if (inputText.isNotBlank()) {
+                    if (inputText.isNotBlank() && !isSending) {
                         viewModel.sendChatMessage(inputText)
                         inputText = ""
                     }
                 },
+                enabled = !isSending,
                 modifier = Modifier
                     .size(48.dp)
                     .background(PrimaryYellow, RoundedCornerShape(24.dp))
             ) {
                 Icon(
-                    imageVector = Icons.Default.Send,
+                    imageVector = Icons.AutoMirrored.Filled.Send,
                     contentDescription = "Send",
                     tint = Color(0xFF1E2022)
                 )
@@ -173,7 +181,7 @@ fun ChatBubble(
                         modifier = Modifier.size(24.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.VolumeUp,
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                             contentDescription = "Speak",
                             tint = Color.Gray,
                             modifier = Modifier.size(16.dp)
@@ -183,7 +191,6 @@ fun ChatBubble(
             }
         }
 
-        // Suggestion Chips
         if (!message.isUser && message.suggestions.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
             Row(

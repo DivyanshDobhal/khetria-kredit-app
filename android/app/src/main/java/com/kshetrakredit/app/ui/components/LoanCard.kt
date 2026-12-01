@@ -1,12 +1,12 @@
 package com.kshetrakredit.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,7 +26,8 @@ fun LoanCard(
     isLender: Boolean,
     isHindi: Boolean,
     onSpeak: (String) -> Unit,
-    onFundClick: () -> Unit
+    onFundClick: () -> Unit,
+    onCardClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val progress = if (loan.amount > 0) (loan.amountFunded / loan.amount).toFloat().coerceIn(0f, 1f) else 0f
@@ -35,13 +36,13 @@ fun LoanCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            .padding(vertical = 8.dp)
+            .clickable { onCardClick() },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header: Category & Trust Score
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -70,7 +71,6 @@ fun LoanCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Amount & Borrower
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -107,11 +107,10 @@ fun LoanCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Purpose & Audio TTS Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFF7F8FA), RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -119,7 +118,7 @@ fun LoanCard(
                     text = loan.purpose,
                     modifier = Modifier.weight(1f),
                     fontSize = 13.sp,
-                    color = Color.DarkGray
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(
                     onClick = {
@@ -133,14 +132,13 @@ fun LoanCard(
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.VolumeUp,
+                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = "Speak Purpose",
                         tint = PrimaryYellow
                     )
                 }
             }
 
-            // Collateral
             if (!loan.collateral.isNullOrBlank() && loan.collateral != "None") {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -153,7 +151,6 @@ fun LoanCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Progress bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -181,7 +178,6 @@ fun LoanCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Actions: WhatsApp & Fund
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -195,7 +191,7 @@ fun LoanCard(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Chat,
+                        imageVector = Icons.AutoMirrored.Filled.Chat,
                         contentDescription = "WhatsApp",
                         tint = Color(0xFF25D366),
                         modifier = Modifier.size(16.dp)

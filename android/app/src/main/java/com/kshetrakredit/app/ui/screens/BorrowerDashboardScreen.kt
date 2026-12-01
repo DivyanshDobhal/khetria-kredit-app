@@ -1,6 +1,5 @@
 package com.kshetrakredit.app.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +31,7 @@ fun BorrowerDashboardScreen(
     val user by viewModel.currentUser.collectAsState()
     val loans by viewModel.borrowerLoans.collectAsState()
     val summary by viewModel.borrowerSummary.collectAsState()
+    val platformStats by viewModel.platformStats.collectAsState()
     val isHindi by viewModel.isHindi.collectAsState()
 
     LazyColumn(
@@ -40,7 +40,6 @@ fun BorrowerDashboardScreen(
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp)
     ) {
-        // User Profile Header
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -54,7 +53,7 @@ fun BorrowerDashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = user?.name ?: "Borrower",
                                 fontSize = 20.sp,
@@ -76,7 +75,6 @@ fun BorrowerDashboardScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Stats Grid
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -86,20 +84,74 @@ fun BorrowerDashboardScreen(
                             value = "₹${String.format("%,.0f", summary?.totalBorrowed ?: 0.0)}"
                         )
                         StatBox(
-                            title = if (isHindi) "फंड प्राप्त" else "Funded",
-                            value = "₹${String.format("%,.0f", summary?.totalFunded ?: 0.0)}"
+                            title = if (isHindi) "बकाया राशि" else "Outstanding",
+                            value = "₹${String.format("%,.0f", summary?.outstandingBalance ?: 0.0)}"
                         )
                         StatBox(
-                            title = if (isHindi) "सक्रिय लोन" else "Active",
-                            value = "${summary?.activeCount ?: 0}"
+                            title = if (isHindi) "सक्रिय / पूर्ण" else "Active / Done",
+                            value = "${summary?.activeCount ?: 0} / ${summary?.completedCount ?: 0}"
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // Action CTA
+        platformStats?.let { stats ->
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = if (isHindi) "समुदाय कुल फंड" else "Community Volume",
+                                fontSize = 11.sp,
+                                color = Color.Gray
+                            )
+                            Text(
+                                text = "₹${String.format("%,.0f", stats.totalVolumeFunded)}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (isHindi) "औसत ब्याज" else "Avg Interest",
+                                fontSize = 11.sp,
+                                color = Color.Gray
+                            )
+                            Text(
+                                text = "${stats.averageInterestRate}% p.a.",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = if (isHindi) "कुल ऋण" else "Total Loans",
+                                fontSize = 11.sp,
+                                color = Color.Gray
+                            )
+                            Text(
+                                text = "${stats.totalLoans}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+        }
+
         item {
             Button(
                 onClick = onCreateLoanClick,
@@ -122,7 +174,6 @@ fun BorrowerDashboardScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
 
-        // Active Loans & Repayments Section
         item {
             Text(
                 text = if (isHindi) "मेरे सक्रिय लोन और किश्तें" else "My Loans & Repayment Schedule",
@@ -147,7 +198,7 @@ fun BorrowerDashboardScreen(
                 }
             }
         } else {
-            items(loans) { loan ->
+            items(loans, key = { it.id }) { loan ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -166,7 +217,7 @@ fun BorrowerDashboardScreen(
                                 fontSize = 16.sp
                             )
                             Surface(
-                                color = if (loan.status == "FUNDED") Color(0xFFE8F5E9) else Color(0xFFFFF3E0),
+                                color = if (loan.status == "FUNDED" || loan.status == "REPAID") Color(0xFFE8F5E9) else Color(0xFFFFF3E0),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
@@ -174,18 +225,27 @@ fun BorrowerDashboardScreen(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (loan.status == "FUNDED") TrustHigh else Color(0xFFD95F02)
+                                    color = if (loan.status == "FUNDED" || loan.status == "REPAID") TrustHigh else Color(0xFFD95F02)
                                 )
                             }
                         }
                         Text(text = loan.purpose, fontSize = 13.sp, color = Color.Gray)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Funded: ₹${String.format("%,.0f", loan.amountFunded)} / ₹${String.format("%,.0f", loan.amount)} • ${loan.interestRate}% p.a.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
-                        // Repayment installments
                         loan.repayments?.let { repayments ->
                             if (repayments.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(10.dp))
-                                Text("Upcoming Installments:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                repayments.take(3).forEach { rep ->
+                                Text(
+                                    text = if (isHindi) "किश्त अनुसूची:" else "Repayment Schedule:",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                repayments.forEach { rep ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -193,11 +253,19 @@ fun BorrowerDashboardScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "EMI #${rep.installmentNo}: ₹${String.format("%,.0f", rep.amount)}",
-                                            fontSize = 13.sp
-                                        )
-                                        if (rep.status == "PENDING") {
+                                        Column {
+                                            Text(
+                                                text = "EMI #${rep.installmentNo}: ₹${String.format("%,.0f", rep.amount)}",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                            Text(
+                                                text = "Due: ${rep.dueDate.take(10)}",
+                                                fontSize = 11.sp,
+                                                color = Color.Gray
+                                            )
+                                        }
+                                        if (rep.status != "PAID") {
                                             FilledTonalButton(
                                                 onClick = { viewModel.repayInstallment(rep.id, rep.amount) },
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -205,7 +273,7 @@ fun BorrowerDashboardScreen(
                                             ) {
                                                 Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Pay via UPI", fontSize = 11.sp)
+                                                Text(if (isHindi) "भुगतान करें" else "Pay EMI", fontSize = 11.sp)
                                             }
                                         } else {
                                             Text("Paid ✓", color = TrustHigh, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -224,7 +292,7 @@ fun BorrowerDashboardScreen(
 @Composable
 private fun StatBox(title: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-        Text(text = title, fontSize = 12.sp, color = Color.Gray)
+        Text(text = value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        Text(text = title, fontSize = 11.sp, color = Color.Gray)
     }
 }

@@ -1,5 +1,6 @@
 package com.kshetrakredit.app.ui.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +49,10 @@ fun CreateLoanDialog(
             ) {
                 OutlinedTextField(
                     value = amountText,
-                    onValueChange = { amountText = it.filter { c -> c.isDigit() } },
+                    onValueChange = {
+                        amountText = it.filter { c -> c.isDigit() }
+                        errorMessage = null
+                    },
                     label = { Text(if (isHindi) "ऋण राशि (₹)" else "Loan Amount (₹)") },
                     placeholder = { Text("₹2,000 - ₹1,00,000") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -59,25 +63,38 @@ fun CreateLoanDialog(
 
                 OutlinedTextField(
                     value = purposeText,
-                    onValueChange = { purposeText = it },
+                    onValueChange = {
+                        purposeText = it
+                        errorMessage = null
+                    },
                     label = { Text(if (isHindi) "ऋण का उद्देश्य" else "Purpose of Loan") },
-                    placeholder = { Text("e.g. Purchase irrigation equipment") },
+                    placeholder = { Text("Min 10 chars (e.g. Purchase irrigation equipment)") },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 3
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Text("Category", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (isHindi) "श्रेणी" else "Category",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    categories.take(3).forEach { cat ->
+                    categories.forEach { cat ->
                         FilterChip(
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
-                            label = { Text(cat, fontSize = 11.sp) }
+                            label = { Text(cat, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = PrimaryYellow,
+                                selectedLabelColor = Color(0xFF1E2022)
+                            )
                         )
                     }
                 }
@@ -96,7 +113,10 @@ fun CreateLoanDialog(
 
                 OutlinedTextField(
                     value = termText,
-                    onValueChange = { termText = it.filter { c -> c.isDigit() } },
+                    onValueChange = {
+                        termText = it.filter { c -> c.isDigit() }
+                        errorMessage = null
+                    },
                     label = { Text(if (isHindi) "चुकौती अवधि (महीने)" else "Repayment Term (Months)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -132,11 +152,14 @@ fun CreateLoanDialog(
                     val amount = amountText.toDoubleOrNull() ?: 0.0
                     val term = termText.toIntOrNull() ?: 0
                     when {
-                        amount < 2000 || amount > 100000 -> errorMessage = "Amount must be ₹2,000 - ₹1,00,000"
-                        purposeText.trim().length < 5 -> errorMessage = "Please provide detailed purpose"
-                        term < 1 || term > 24 -> errorMessage = "Term must be 1 - 24 months"
+                        amount < 2000 || amount > 100000 ->
+                            errorMessage = if (isHindi) "राशि ₹2,000 - ₹1,00,000 होनी चाहिए" else "Amount must be ₹2,000 - ₹1,00,000"
+                        purposeText.trim().length < 10 ->
+                            errorMessage = if (isHindi) "उद्देश्य कम से कम 10 अक्षरों का लिखें" else "Purpose must be at least 10 characters"
+                        term < 1 || term > 24 ->
+                            errorMessage = if (isHindi) "अवधि 1 - 24 महीने होनी चाहिए" else "Term must be 1 - 24 months"
                         else -> {
-                            onSubmit(amount, purposeText, term, selectedCategory, collateralText, interestRate)
+                            onSubmit(amount, purposeText.trim(), term, selectedCategory, collateralText, interestRate)
                         }
                     }
                 },
@@ -147,7 +170,7 @@ fun CreateLoanDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(if (isHindi) "रद्द करें" else "Cancel")
             }
         },
         shape = RoundedCornerShape(16.dp)
