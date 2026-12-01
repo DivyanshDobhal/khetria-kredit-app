@@ -15,6 +15,7 @@ android/*/*.iml
 android/.cxx/
 android/captures/
 *.apk
+!apk/*.apk
 *.aab
 
 # OS files
